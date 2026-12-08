@@ -629,6 +629,43 @@ function setPotAdjustmentsBeforeFinal() {
   );
 }
 
+/**
+ * OSPF vs Spider-Feet was awarded 5-0 by forfeit (Spider-Feet did not show up, 17 Nov).
+ * On 22 Nov a goal was added to it, which turned it into a "played" 6-0 and gave OSPF's
+ * keeper a clean sheet. Restored as the 5-0 forfeit, without the added goal.
+ */
+function restoreForfeitOspfSpiderFeet() {
+  const m = db
+    .prepare(
+      `SELECT m.id FROM matches m
+       WHERE m.stage = 'group' AND m.status = 'finished' AND m.forfeit_team_id IS NULL
+         AND m.home_team_id = (SELECT id FROM teams WHERE name = 'OSPF')
+         AND m.away_team_id = (SELECT id FROM teams WHERE name = 'Spider-Feet')
+         AND m.home_score = 6 AND m.away_score = 0`
+    )
+    .get() as { id: number } | undefined;
+  if (!m) {
+    db.prepare('INSERT INTO activity_logs (action, details, admin_username) VALUES (?, ?, ?)').run(
+      'DATA_FIX',
+      'OSPF vs Spider-Feet forfeit not restored: the match is no longer 6-0',
+      'system'
+    );
+    return;
+  }
+  db.prepare('DELETE FROM match_events WHERE match_id = ?').run(m.id);
+  db.prepare(
+    `UPDATE matches SET home_score = 5, away_score = 0, winner_team_id = home_team_id,
+       forfeit_team_id = away_team_id, forfeit_both = 0,
+       mvp_player_id = NULL, mvp_mode = 'manual', mvp_score = NULL, home_gk_id = NULL, away_gk_id = NULL
+     WHERE id = ?`
+  ).run(m.id);
+  db.prepare('INSERT INTO activity_logs (action, details, admin_username) VALUES (?, ?, ?)').run(
+    'FORFEIT',
+    'OSPF vs Spider-Feet restored as a 5-0 forfeit (Spider-Feet did not show up); the goal added on 22 Nov was removed',
+    'system'
+  );
+}
+
 export function applyRosterCorrections() {
   try {
     const jokerTeamId = ensureJokerTeam();
@@ -655,6 +692,7 @@ export function applyRosterCorrections() {
       runOnce('reset_knockout_until_groups_v1', resetKnockoutWhileGroupsRunning);
       runOnce('double_forfeit_rijal_rono_v1', recordDoubleNoShowRijalRono);
       runOnce('pot_adjustments_v1', setPotAdjustmentsBeforeFinal);
+      runOnce('restore_forfeit_ospf_spider_v1', restoreForfeitOspfSpiderFeet);
     }
   } catch (err) {
     console.error('Joker / goalkeeper data upgrade failed:', err);

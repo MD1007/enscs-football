@@ -657,15 +657,19 @@ export function updateMatchResult(
           }))
       : getShootout(match);
 
-  // A forfeit stays a forfeit only while the awarded result is left exactly as it was;
-  // entering a real score, events or another status turns it back into a normal match.
-  const keepForfeit = Boolean(
-    match.forfeit_team_id &&
-      data.status === 'finished' &&
-      data.home_score === match.home_score &&
-      data.away_score === match.away_score &&
-      (data.events || []).length === 0
-  );
+  // A forfeit stays a forfeit while the match stays finished. Goals or a different score
+  // can never be added to it by accident (that once turned a forfeit into a "played"
+  // match and gave its keeper a clean sheet). To record a real match instead, the admin
+  // first sets it back to Upcoming, which clears the forfeit.
+  const keepForfeit = Boolean(match.forfeit_team_id && data.status === 'finished');
+  if (
+    keepForfeit &&
+    (data.home_score !== match.home_score || data.away_score !== match.away_score || (data.events || []).length > 0)
+  ) {
+    throw new Error(
+      'This match was awarded by forfeit, so goals and scores cannot be added. To record it as a played match, set its status to Upcoming, save, then enter the real result.'
+    );
+  }
 
   // Remember when the match was finished: the fans' MVP vote opens from that moment.
   const finishedAt =

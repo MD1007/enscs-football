@@ -1257,8 +1257,8 @@ function AdminMatchesContent() {
               <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs text-amber-200" dir="auto">
                 🏳 <span className="font-black">Awarded by forfeit.</span>{' '}
                 {forfeitedTeamId === editingMatch.home_team_id ? editingMatch.home_team_name : editingMatch.away_team_name} did
-                not show up. No goals, appearances or Man of the Match are counted. Entering a real result turns it back
-                into a normal match.
+                not show up. No goals, appearances, clean sheets or Man of the Match are counted, and goals cannot be
+                added to it. To record it as a played match, set the status to Upcoming and save first.
               </div>
             )}
             {editingMatch.home_team_id && editingMatch.away_team_id && !matchClock.hasStarted && (
