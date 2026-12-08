@@ -458,6 +458,18 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
   const mcsItem = getAwardItem('most_clean_sheets');
   const mmvpItem = getAwardItem('most_mvps');
 
+  // Once the Best Goalkeeper award is revealed, its winner heads the goalkeeper table
+  // (the statistics themselves are unchanged). Before the reveal the order gives nothing away.
+  if (bgkItem?.is_revealed && bgkItem.winner) {
+    const winnerId = bgkItem.winner.id;
+    const idx = bestGoalkeepers.findIndex((r) => r.player.id === winnerId);
+    const rows = idx >= 0 ? bestGoalkeepers.splice(idx, 1) : [];
+    if (rows.length) {
+      bestGoalkeepers.unshift(rows[0]);
+      bestGoalkeepers.forEach((r, i) => (r.rank = i + 1));
+    }
+  }
+
   const awards: TournamentAwardsState = {
     awards_list: awardItems,
 

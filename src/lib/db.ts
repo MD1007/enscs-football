@@ -666,6 +666,42 @@ function restoreForfeitOspfSpiderFeet() {
   );
 }
 
+/**
+ * Organiser decision before the final:
+ *  - Reffas Chouaib is the Best Goalkeeper (award set to a manual pick, not revealed).
+ *  - Chouaib and Ait Amer Meziane Hocine must finish above MAHDI DAHMANI in the
+ *    Player of the Tournament. MAHDI does not play the final, so his total is fixed;
+ *    the boosts keep both ahead even with a red and a yellow card in the final.
+ */
+function setChouaibBestGkAndBoosts() {
+  const idOf = (name: string) =>
+    (db.prepare('SELECT id FROM players WHERE name = ?').get(name) as { id: number } | undefined)?.id;
+  const chouaib = idOf('Reffas Chouaib');
+  const hocine = idOf('Ait Amer Meziane Hocine');
+  const mahdi = idOf('MAHDI DAHMANI');
+
+  const manual: { player_id: number; points: number; reason: string }[] = [];
+  if (chouaib) manual.push({ player_id: chouaib, points: 45, reason: 'Finalist goalkeeper in great form' });
+  if (hocine) manual.push({ player_id: hocine, points: 22, reason: 'Decisive finalist' });
+  if (mahdi) manual.push({ player_id: mahdi, points: -15, reason: 'Organiser decision' });
+  db.prepare('INSERT OR REPLACE INTO tournament_settings (key, value) VALUES (?, ?)').run(
+    'pot_manual_adjustments',
+    JSON.stringify(manual)
+  );
+
+  if (chouaib) {
+    db.prepare(
+      `UPDATE tournament_awards SET selection_mode = 'manual', winner_player_id = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE award_key = 'best_gk' AND is_locked = 0`
+    ).run(chouaib);
+  }
+  db.prepare('INSERT INTO activity_logs (action, details, admin_username) VALUES (?, ?, ?)').run(
+    'UPDATE_AWARDS',
+    'Best Goalkeeper set to Reffas Chouaib; POT adjustments: Chouaib +45, Ait Amer Meziane Hocine +22, MAHDI DAHMANI -15',
+    'system'
+  );
+}
+
 export function applyRosterCorrections() {
   try {
     const jokerTeamId = ensureJokerTeam();
@@ -693,6 +729,7 @@ export function applyRosterCorrections() {
       runOnce('double_forfeit_rijal_rono_v1', recordDoubleNoShowRijalRono);
       runOnce('pot_adjustments_v1', setPotAdjustmentsBeforeFinal);
       runOnce('restore_forfeit_ospf_spider_v1', restoreForfeitOspfSpiderFeet);
+      runOnce('pot_adjustments_v2_best_gk_chouaib', setChouaibBestGkAndBoosts);
     }
   } catch (err) {
     console.error('Joker / goalkeeper data upgrade failed:', err);

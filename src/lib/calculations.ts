@@ -199,6 +199,9 @@ export function calculateBestSecondPlace(
   return secondPlaces;
 }
 
+/** Matches in goal needed to appear in the best-goalkeeper ranking. */
+export const MIN_MATCHES_IN_GOAL_FOR_BEST_GK = 3;
+
 /** Organiser rules on top of the Player of the Tournament points. */
 export interface PotRules {
   /** Points for every squad player of a finalist team who has played. */
@@ -582,7 +585,10 @@ export function aggregatePlayerStats(
     (p) => (p.matches_as_gk || 0) > 0 || (!p.is_joker && (p.is_goalkeeper || p.position === 'Goalkeeper'))
   );
 
+  // Best goalkeeper: only keepers who actually kept goal in at least 3 matches
+  // (a keeper who never played, or a guest keeper for 1-2 games, cannot top it).
   const bestGoalkeepers = allGoalkeepers
+    .filter((p) => (p.matches_as_gk || 0) >= MIN_MATCHES_IN_GOAL_FOR_BEST_GK)
     .sort((a, b) => {
       // 1. Clean sheets
       if ((b.clean_sheets || 0) !== (a.clean_sheets || 0)) return (b.clean_sheets || 0) - (a.clean_sheets || 0);
@@ -616,7 +622,9 @@ export function aggregatePlayerStats(
     });
 
   // 5. Most Clean Sheets Ranking
-  const cleanSheetsLeaderboard = [...allGoalkeepers]
+  // Clean sheets: only players who have actually kept goal at least once.
+  const cleanSheetsLeaderboard = allGoalkeepers
+    .filter((p) => (p.matches_as_gk || 0) > 0)
     .sort((a, b) => {
       if ((b.clean_sheets || 0) !== (a.clean_sheets || 0)) return (b.clean_sheets || 0) - (a.clean_sheets || 0);
       if ((b.clean_sheet_percentage || 0) !== (a.clean_sheet_percentage || 0)) return (b.clean_sheet_percentage || 0) - (a.clean_sheet_percentage || 0);
