@@ -1249,6 +1249,37 @@ export function recordGrandFinalOnce() {
 }
 
 /**
+ * Organiser decision: Reffas Chouaib (OSPF goalkeeper) is Man of the Match of the
+ * Grand Final. Stored as a manual pick so "Recalculate Man of the Match" and later
+ * edits of the final keep it. Runs once.
+ */
+export function setFinalMvpChouaibOnce() {
+  const MARKER = 'datafix_final_mvp_chouaib_v1';
+  try {
+    if (db.prepare('SELECT 1 FROM tournament_settings WHERE key = ?').get(MARKER)) return;
+    const final = db.prepare(`SELECT id, status, home_team_id, away_team_id FROM matches WHERE stage = 'final' LIMIT 1`).get() as
+      | { id: number; status: string; home_team_id: number; away_team_id: number }
+      | undefined;
+    const chouaib = db.prepare(`SELECT id, team_id FROM players WHERE name = 'Reffas Chouaib'`).get() as
+      | { id: number; team_id: number }
+      | undefined;
+    if (!final || final.status !== 'finished' || !chouaib) return; // try again at the next start
+    if (chouaib.team_id !== final.home_team_id && chouaib.team_id !== final.away_team_id) {
+      console.error('[final] Reffas Chouaib did not play the final; Man of the Match not changed');
+      return;
+    }
+    db.prepare(`UPDATE matches SET mvp_player_id = ?, mvp_mode = 'manual', mvp_score = NULL WHERE id = ?`).run(
+      chouaib.id,
+      final.id
+    );
+    db.prepare('INSERT OR REPLACE INTO tournament_settings (key, value) VALUES (?, ?)').run(MARKER, 'done');
+    logActivity('UPDATE_MATCH_RESULT', 'Grand Final Man of the Match set to Reffas Chouaib', 'system');
+  } catch (err) {
+    console.error('[final] could not set the Man of the Match:', err);
+  }
+}
+
+/**
  * Creates the runner-up playoff by itself as soon as the group stage is complete
  * (runs at server start and after every saved result). Does nothing if the playoff
  * already has its teams, if the semi-finals are already drawn, or while group
