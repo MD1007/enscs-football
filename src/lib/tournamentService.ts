@@ -3,6 +3,7 @@ import {
   getMatchGuests,
   getShootout,
   getMatchGoalkeeperId,
+  PotRules,
   calculateGroupStandings,
   calculateBestSecondPlace,
   aggregatePlayerStats,
@@ -170,6 +171,20 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
   };
   const minAppearances = Number(settings.pot_min_appearances ?? 1);
 
+  // Organiser adjustments to the Player of the Tournament points
+  let potManual: PotRules['manual'] = [];
+  try {
+    const parsed = JSON.parse(settings.pot_manual_adjustments || '[]');
+    if (Array.isArray(parsed)) potManual = parsed;
+  } catch {
+    potManual = [];
+  }
+  const potRules: PotRules = {
+    finalistBonus: Number(settings.pot_finalist_bonus ?? 0) || 0,
+    forfeitPenalty: Number(settings.pot_forfeit_penalty ?? 0) || 0,
+    manual: potManual,
+  };
+
   // 6. Standings & Player Stats
   const standings: Record<GroupId, StandingRow[]> = {
     A: calculateGroupStandings('A', teams, matches),
@@ -199,7 +214,8 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
     teams,
     matches,
     customWeights,
-    minAppearances
+    minAppearances,
+    potRules
   );
 
   // Great-save counts are for the organiser only: visitors never receive them.

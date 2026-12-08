@@ -602,6 +602,33 @@ function recordDoubleNoShowRijalRono() {
   );
 }
 
+/**
+ * Player of the Tournament adjustments decided by the organiser before the final:
+ * +10 for every finalist squad player who has played, -15 for every squad player
+ * of a team that forfeited a match, +20 for OSPF keeper Reffas Chouaib (the only
+ * goalkeeper to reach the final, in great form) and -15 for MAHDI DAHMANI.
+ * Stored as settings so the admin can change them later.
+ */
+function setPotAdjustmentsBeforeFinal() {
+  const idOf = (name: string) =>
+    (db.prepare('SELECT id FROM players WHERE name = ?').get(name) as { id: number } | undefined)?.id;
+  const manual: { player_id: number; points: number; reason: string }[] = [];
+  const chouaib = idOf('Reffas Chouaib');
+  if (chouaib) manual.push({ player_id: chouaib, points: 20, reason: 'Finalist goalkeeper in great form' });
+  const mahdi = idOf('MAHDI DAHMANI');
+  if (mahdi) manual.push({ player_id: mahdi, points: -15, reason: 'Organiser decision' });
+
+  const set = db.prepare('INSERT OR REPLACE INTO tournament_settings (key, value) VALUES (?, ?)');
+  set.run('pot_finalist_bonus', '10');
+  set.run('pot_forfeit_penalty', '15');
+  set.run('pot_manual_adjustments', JSON.stringify(manual));
+  db.prepare('INSERT INTO activity_logs (action, details, admin_username) VALUES (?, ?, ?)').run(
+    'UPDATE_WEIGHTS',
+    'Player of the Tournament adjustments: +10 finalists, -15 forfeiting squads, +20 Reffas Chouaib, -15 MAHDI DAHMANI',
+    'system'
+  );
+}
+
 export function applyRosterCorrections() {
   try {
     const jokerTeamId = ensureJokerTeam();
@@ -627,6 +654,7 @@ export function applyRosterCorrections() {
       runOnce('unmark_zoro_deddou_forfeit_v1', unmarkPlayedZoroDeddou);
       runOnce('reset_knockout_until_groups_v1', resetKnockoutWhileGroupsRunning);
       runOnce('double_forfeit_rijal_rono_v1', recordDoubleNoShowRijalRono);
+      runOnce('pot_adjustments_v1', setPotAdjustmentsBeforeFinal);
     }
   } catch (err) {
     console.error('Joker / goalkeeper data upgrade failed:', err);

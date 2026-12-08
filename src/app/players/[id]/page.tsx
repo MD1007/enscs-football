@@ -183,6 +183,24 @@ export default function PlayerProfilePage({ params }: PlayerProfilePageProps) {
                 {player.name}
               </h1>
 
+              {player.pot_adjustment_notes && player.pot_adjustment_notes.length > 0 && (
+                <div className="flex flex-wrap justify-center sm:justify-start gap-1.5">
+                  {player.pot_adjustment_notes.map((note, i) => (
+                    <span
+                      key={i}
+                      title="Player of the Tournament points adjustment"
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                        note.startsWith('+')
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                          : 'bg-red-500/15 text-red-300 border-red-500/30'
+                      }`}
+                    >
+                      POT {note}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {player.name_ar && (
                 <p className="text-sm font-arabic text-slate-400" dir="rtl">
                   {player.name_ar}

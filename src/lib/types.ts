@@ -51,6 +51,9 @@ export interface Player {
   penalty_saves?: number;
   /** Great saves: admin-only, removed from public responses. */
   saves?: number;
+  /** Organiser adjustment to the Player of the Tournament points, and why. */
+  pot_adjustment?: number;
+  pot_adjustment_notes?: string[];
   nicknames?: PlayerBadge[];
 }
 

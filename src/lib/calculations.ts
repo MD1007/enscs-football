@@ -199,6 +199,16 @@ export function calculateBestSecondPlace(
   return secondPlaces;
 }
 
+/** Organiser rules on top of the Player of the Tournament points. */
+export interface PotRules {
+  /** Points for every squad player of a finalist team who has played. */
+  finalistBonus?: number;
+  /** Points taken from every squad player of a team that forfeited a match. */
+  forfeitPenalty?: number;
+  /** Individual adjustments. */
+  manual?: { player_id: number; points: number; reason?: string }[];
+}
+
 /** Jokers / guests recorded on a match, with the side they played for. */
 export function getMatchGuests(m: Match): MatchGuest[] {
   if (Array.isArray(m.guests)) return m.guests;
@@ -271,7 +281,8 @@ export function aggregatePlayerStats(
   teams: Team[],
   matches: Match[],
   customWeights?: Record<string, number>,
-  customMinAppearances: number = 1
+  customMinAppearances: number = 1,
+  potRules?: PotRules
 ) {
   const playerMap: Record<number, Player> = {};
   const teamMap: Record<number, Team> = {};
@@ -487,6 +498,49 @@ export function aggregatePlayerStats(
     );
   }
   void matchKeepers;
+
+  // Player of the Tournament adjustments decided by the organisers (shown on each
+  // player's profile): a bonus for reaching the final, a penalty for squads that
+  // forfeited a match, and individual adjustments.
+  if (potRules) {
+    const finalMatch = matches.find((m) => m.stage === 'final');
+    const finalists = new Set<number>(
+      [finalMatch?.home_team_id, finalMatch?.away_team_id].filter((id): id is number => Boolean(id))
+    );
+    const forfeited = new Set<number>();
+    for (const m of matches) {
+      if (m.status !== 'finished' || !m.forfeit_team_id) continue;
+      if (m.forfeit_both) {
+        forfeited.add(m.home_team_id);
+        forfeited.add(m.away_team_id);
+      } else {
+        forfeited.add(m.forfeit_team_id);
+      }
+    }
+    const manual = new Map<number, { points: number; reason: string }[]>();
+    for (const a of potRules.manual || []) {
+      if (!a || !a.player_id || !Number(a.points)) continue;
+      const list = manual.get(a.player_id) || [];
+      list.push({ points: Number(a.points), reason: a.reason || 'Organiser adjustment' });
+      manual.set(a.player_id, list);
+    }
+
+    for (const p of allPlayersWithStats) {
+      const notes: { points: number; reason: string }[] = [];
+      if (!p.is_joker && potRules.finalistBonus && finalists.has(p.team_id) && (p.matches_played || 0) > 0) {
+        notes.push({ points: potRules.finalistBonus, reason: 'Reached the final' });
+      }
+      if (!p.is_joker && potRules.forfeitPenalty && forfeited.has(p.team_id)) {
+        notes.push({ points: -potRules.forfeitPenalty, reason: 'Team forfeited a match' });
+      }
+      notes.push(...(manual.get(p.id) || []));
+      if (notes.length === 0) continue;
+      const total = notes.reduce((sum, n) => sum + n.points, 0);
+      p.pot_adjustment = total;
+      p.pot_adjustment_notes = notes.map((n) => `${n.points > 0 ? '+' : ''}${n.points} ${n.reason}`);
+      p.overall_points = Math.max(0, (p.overall_points || 0) + total);
+    }
+  }
 
   // 1. Golden Boot: Top scorers (goals > 0, excluding own goals)
   const topScorers = allPlayersWithStats
