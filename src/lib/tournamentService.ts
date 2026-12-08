@@ -1169,6 +1169,86 @@ export function autoPopulateKnockoutStage(adminUsername: string) {
 }
 
 /**
+ * Grand Final OSPF 10-8 PVC, with the goals announced by the organisers. The other
+ * 5 OSPF goals and 2 PVC goals were not announced: the score is set to 10-8 and
+ * those goals can be added later in the Match Center. Runs once (marker in the
+ * settings), only while the final is still unplayed, through the normal result
+ * path so the Man of the Match and every stat are computed as usual.
+ */
+export function recordGrandFinalOnce() {
+  const MARKER = 'datafix_grand_final_ospf_pvc_v1';
+  try {
+    if (db.prepare('SELECT 1 FROM tournament_settings WHERE key = ?').get(MARKER)) return;
+    const teamId = (name: string) =>
+      (db.prepare('SELECT id FROM teams WHERE name = ?').get(name) as { id: number } | undefined)?.id;
+    const ospf = teamId('OSPF');
+    const pvc = teamId('PVC');
+    const final = db.prepare(`SELECT * FROM matches WHERE stage = 'final' LIMIT 1`).get() as any;
+    const done = () =>
+      db.prepare('INSERT OR REPLACE INTO tournament_settings (key, value) VALUES (?, ?)').run(MARKER, 'done');
+    if (!ospf || !pvc || !final) return;
+    const hasEvents = db.prepare('SELECT 1 FROM match_events WHERE match_id = ?').get(final.id);
+    if (final.status === 'finished' || hasEvents || final.home_team_id !== ospf || final.away_team_id !== pvc) {
+      done(); // already recorded (or changed by hand): never overwrite it
+      return;
+    }
+    const pid = (name: string, team: number) =>
+      (db.prepare('SELECT id FROM players WHERE name = ? AND team_id = ?').get(name, team) as { id: number } | undefined)
+        ?.id;
+    const p = {
+      larbi: pid('Larbi Ibrahim', ospf),
+      boudjella: pid('Boudjella Mohammed Amine', ospf),
+      zaidi: pid('Zaidi Taha Amine', ospf),
+      oussama: pid('Oussama Meraihai', ospf),
+      hocine: pid('Ait Amer Meziane Hocine', ospf),
+      bouguedah: pid('Bouguedah Amine', pvc),
+      toubi: pid('Toubi Nizar', pvc),
+      laabidi: pid('Laabidi Achref', pvc),
+    };
+    if (Object.values(p).some((v) => !v)) {
+      console.error('[final] a player of the announced goals was not found; final not recorded');
+      return;
+    }
+    const goal = (minute: number, team: number, player: number, assister: number | null, sub: 'normal' | 'own_goal' = 'normal') => ({
+      event_type: 'goal' as const,
+      sub_type: sub,
+      minute,
+      team_id: team,
+      player_id: player,
+      assister_id: assister,
+    });
+    const events = [
+      // PVC (whole match). An own goal is stored with the scorer's own team (OSPF) and counts for PVC.
+      goal(7, pvc, p.bouguedah!, p.laabidi!),
+      goal(15, pvc, p.toubi!, p.laabidi!),
+      goal(22, pvc, p.bouguedah!, p.laabidi!),
+      goal(28, ospf, p.hocine!, null, 'own_goal'),
+      goal(44, pvc, p.toubi!, p.laabidi!),
+      goal(51, pvc, p.bouguedah!, p.laabidi!),
+      // OSPF (second half): Larbi's two goals back to back, no OSPF goal in between
+      goal(34, ospf, p.larbi!, null),
+      goal(36, ospf, p.larbi!, null),
+      goal(41, ospf, p.boudjella!, p.zaidi!),
+      goal(48, ospf, p.zaidi!, p.larbi!),
+      goal(55, ospf, p.oussama!, p.larbi!),
+    ];
+    updateMatchResult(
+      final.id,
+      { home_score: 10, away_score: 8, status: 'finished', winner_team_id: ospf, mvp_mode: 'auto', events },
+      'system'
+    );
+    db.prepare(
+      `UPDATE matches SET clock_running = 0, clock_started_at = NULL, clock_accumulated_ms = 0, clock_period = NULL WHERE id = ?`
+    ).run(final.id);
+    db.prepare(`UPDATE tournament_settings SET value = 'Champions: OSPF' WHERE key = 'current_stage'`).run();
+    done();
+    logActivity('UPDATE_MATCH_RESULT', 'Grand Final recorded: OSPF 10 - 8 PVC (OSPF champions)', 'system');
+  } catch (err) {
+    console.error('[final] could not record the Grand Final:', err);
+  }
+}
+
+/**
  * Creates the runner-up playoff by itself as soon as the group stage is complete
  * (runs at server start and after every saved result). Does nothing if the playoff
  * already has its teams, if the semi-finals are already drawn, or while group

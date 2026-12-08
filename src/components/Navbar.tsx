@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -19,7 +19,11 @@ import {
   X,
   Clock,
   Vote,
+  ChevronDown,
 } from 'lucide-react';
+
+/** Pages shown directly in the desktop bar; the others go under "More". */
+const PRIMARY_HREFS = ['/', '/matches', '/standings', '/knockout', '/awards', '/fan-zone', '/teams'];
 
 interface NavbarProps {
   nextMatchTime?: string | null;
@@ -84,6 +88,29 @@ export default function Navbar({ nextMatchTime }: NavbarProps) {
     return false;
   };
 
+  // "More" menu: closes on navigation, outside click and Escape.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreActive = navItems.some((i) => !PRIMARY_HREFS.includes(i.href) && isActive(i.href));
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
   return (
     <header className="sticky top-0 z-50 backdrop-blur-xl bg-pitch-darkest/90 border-b border-pitch-border/80">
       {/* Top micro bar for ENSCS & Countdown */}
@@ -135,9 +162,9 @@ export default function Navbar({ nextMatchTime }: NavbarProps) {
             </div>
           </Link>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center space-x-1">
-            {navItems.map((item) => {
+          {/* Desktop Navigation Links: main pages in the bar, the stats pages under "More" */}
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Main">
+            {navItems.filter((item) => PRIMARY_HREFS.includes(item.href)).map((item) => {
               const active = isActive(item.href);
               const Icon = item.icon;
               return (
@@ -155,6 +182,49 @@ export default function Navbar({ nextMatchTime }: NavbarProps) {
                 </Link>
               );
             })}
+            <div className="relative" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((v) => !v)}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold tracking-wide transition-all ${
+                  moreActive
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : 'text-slate-300 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <span>More</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {moreOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-pitch-border bg-pitch-dark/95 backdrop-blur-xl p-1.5 shadow-2xl z-50"
+                >
+                  {navItems
+                    .filter((item) => !PRIMARY_HREFS.includes(item.href))
+                    .map((item) => {
+                      const active = isActive(item.href);
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={() => setMoreOpen(false)}
+                          className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold transition ${
+                            active ? 'bg-emerald-500/15 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-white/5'
+                          }`}
+                        >
+                          <Icon className={`w-3.5 h-3.5 ${active ? 'text-emerald-400' : 'text-slate-400'}`} />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
           </nav>
 
           {/* Right Action: Mobile Hamburger */}

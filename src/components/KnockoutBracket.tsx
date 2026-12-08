@@ -12,6 +12,19 @@ interface KnockoutBracketProps {
   finishedGroupMatches: number;
 }
 
+/** Winner of a finished knockout match: stored winner, else the score, else the shootout. */
+function winnerOf(m: Match): number | null {
+  if (m.winner_team_id) return m.winner_team_id;
+  const hs = m.home_score ?? 0;
+  const as = m.away_score ?? 0;
+  if (hs > as) return m.home_team_id;
+  if (as > hs) return m.away_team_id;
+  if (m.home_penalties != null && m.away_penalties != null && m.home_penalties !== m.away_penalties) {
+    return m.home_penalties > m.away_penalties ? m.home_team_id : m.away_team_id;
+  }
+  return null;
+}
+
 export default function KnockoutBracket({
   matches,
   isComplete,
@@ -104,13 +117,25 @@ export default function KnockoutBracket({
     const hasTeams = match.home_team_name && match.away_team_name;
     const isFinished = match.status === 'finished';
     const isLive = match.status === 'live';
+    const winnerId = isFinished ? winnerOf(match) : null;
+    const isFinal = match.stage === 'final';
+    const open = () => (isFinished || isLive) && setSelectedMatch(match);
 
     return (
       <div
-        onClick={() => (isFinished || isLive) && setSelectedMatch(match)}
-        className={`glass-card rounded-2xl p-4 border border-pitch-border bg-pitch-card/80 transition-all ${
-          isFinished || isLive ? 'cursor-pointer hover:border-emerald-500/50 hover:shadow-glow' : ''
-        }`}
+        onClick={open}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            open();
+          }
+        }}
+        role={isFinished || isLive ? 'button' : undefined}
+        tabIndex={isFinished || isLive ? 0 : undefined}
+        aria-label={isFinished || isLive ? `${title}: open match details` : undefined}
+        className={`glass-card rounded-2xl p-4 border bg-pitch-card/80 transition-all ${
+          isFinal && isFinished ? 'border-amber-400/60 shadow-[0_0_30px_-8px_rgba(251,191,36,0.55)]' : 'border-pitch-border'
+        } ${isFinished || isLive ? 'cursor-pointer hover:border-emerald-500/50 hover:shadow-glow focus:outline-none focus-visible:border-emerald-400' : ''}`}
       >
         <div className="flex items-center justify-between pb-2 mb-3 border-b border-white/5 text-xs">
           <span className="font-bold text-slate-300 uppercase tracking-wider">{title}</span>
@@ -123,7 +148,7 @@ export default function KnockoutBracket({
                 : 'bg-slate-700/50 text-slate-400'
             }`}
           >
-            {match.status}
+            {match.forfeit_team_id && isFinished ? 'forfeit' : match.status}
           </span>
         </div>
 
@@ -136,12 +161,17 @@ export default function KnockoutBracket({
             />
             <span
               className={`text-sm font-semibold truncate ${
-                isFinished && match.winner_team_id === match.home_team_id ? 'text-emerald-400 font-bold' : 'text-white'
+                winnerId === match.home_team_id ? (isFinal ? 'text-amber-300 font-black' : 'text-emerald-400 font-bold') : 'text-white'
               }`}
               dir="auto"
             >
               {match.home_team_name || placeholderHome || 'Qualified Team'}
             </span>
+            {winnerId === match.home_team_id && (
+              <span className="flex-shrink-0" aria-label={isFinal ? 'Champion' : 'Winner'}>
+                {isFinal ? '🏆' : '✓'}
+              </span>
+            )}
           </div>
           <div className="font-mono font-bold text-sm text-white ml-2">
             {isFinished || isLive ? match.home_score ?? 0 : '-'}
@@ -160,12 +190,17 @@ export default function KnockoutBracket({
             />
             <span
               className={`text-sm font-semibold truncate ${
-                isFinished && match.winner_team_id === match.away_team_id ? 'text-emerald-400 font-bold' : 'text-white'
+                winnerId === match.away_team_id ? (isFinal ? 'text-amber-300 font-black' : 'text-emerald-400 font-bold') : 'text-white'
               }`}
               dir="auto"
             >
               {match.away_team_name || placeholderAway || 'Qualified Team'}
             </span>
+            {winnerId === match.away_team_id && (
+              <span className="flex-shrink-0" aria-label={isFinal ? 'Champion' : 'Winner'}>
+                {isFinal ? '🏆' : '✓'}
+              </span>
+            )}
           </div>
           <div className="font-mono font-bold text-sm text-white ml-2">
             {isFinished || isLive ? match.away_score ?? 0 : '-'}
@@ -259,6 +294,7 @@ export default function KnockoutBracket({
           </div>
           {renderBracketMatch(thirdPlace, '3rd Place Playoff 🥉', 'Loser SF 1', 'Loser SF 2')}
 
+          {finalMatch?.status !== 'finished' && (
           <div className="glass-panel p-4 rounded-2xl border border-pitch-border text-xs text-slate-400 space-y-2">
             <div className="font-bold text-white flex items-center space-x-1.5">
               <AlertCircle className="w-4 h-4 text-emerald-400" />
@@ -277,6 +313,7 @@ export default function KnockoutBracket({
               • Penalty shootouts resolve any draw after regulation time.
             </p>
           </div>
+          )}
         </div>
       </div>
 
