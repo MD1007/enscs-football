@@ -470,6 +470,17 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
     }
   }
 
+  // Same for Player of the Tournament: once revealed, its winner heads the ranking.
+  if (potItem?.is_revealed && potItem.winner) {
+    const winnerId = potItem.winner.id;
+    const idx = playerOfTheTournament.findIndex((r) => r.player.id === winnerId);
+    const rows = idx >= 0 ? playerOfTheTournament.splice(idx, 1) : [];
+    if (rows.length) {
+      playerOfTheTournament.unshift(rows[0]);
+      playerOfTheTournament.forEach((r, i) => (r.rank = i + 1));
+    }
+  }
+
   const awards: TournamentAwardsState = {
     awards_list: awardItems,
 

@@ -702,6 +702,21 @@ function setChouaibBestGkAndBoosts() {
   );
 }
 
+/** Organiser decision: Larbi Ibrahim (OSPF) is Player of the Tournament. Not revealed here. */
+function setPotLarbiIbrahim() {
+  const larbi = db.prepare(`SELECT id FROM players WHERE name = 'Larbi Ibrahim'`).get() as { id: number } | undefined;
+  if (!larbi) return;
+  db.prepare(
+    `UPDATE tournament_awards SET selection_mode = 'manual', winner_player_id = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE award_key = 'pot' AND is_locked = 0`
+  ).run(larbi.id);
+  db.prepare('INSERT INTO activity_logs (action, details, admin_username) VALUES (?, ?, ?)').run(
+    'UPDATE_AWARDS',
+    'Player of the Tournament set to Larbi Ibrahim',
+    'system'
+  );
+}
+
 export function applyRosterCorrections() {
   try {
     const jokerTeamId = ensureJokerTeam();
@@ -730,6 +745,7 @@ export function applyRosterCorrections() {
       runOnce('pot_adjustments_v1', setPotAdjustmentsBeforeFinal);
       runOnce('restore_forfeit_ospf_spider_v1', restoreForfeitOspfSpiderFeet);
       runOnce('pot_adjustments_v2_best_gk_chouaib', setChouaibBestGkAndBoosts);
+      runOnce('pot_winner_larbi_ibrahim_v1', setPotLarbiIbrahim);
     }
   } catch (err) {
     console.error('Joker / goalkeeper data upgrade failed:', err);
