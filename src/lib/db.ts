@@ -874,6 +874,7 @@ function seedInitialData() {
   insertAward.run('best_gk', 'Best Goalkeeper', 'Golden Glove Award');
   insertAward.run('most_clean_sheets', 'Most Clean Sheets', 'Defensive Wall of the Tournament');
   insertAward.run('most_mvps', 'Most Man of the Match Awards', 'Tournament Kingpin Award');
+  insertAward.run('most_ga', 'Most Goal Contributions', 'Most Goals + Assists (G/A)');
 
   // Check if rules exist
   const rulesCount = db.prepare('SELECT count(*) as count FROM tournament_rules').get() as { count: number };

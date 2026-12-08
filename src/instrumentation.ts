@@ -13,12 +13,16 @@ export async function register() {
     // After the data is restored: if the group stage is over, make sure the
     // runner-up playoff exists.
     try {
-      const { ensureRunnerUpPlayoff, recordGrandFinalOnce, setFinalMvpChouaibOnce } = await import(
-        './lib/tournamentService'
-      );
+      const {
+        ensureRunnerUpPlayoff,
+        recordGrandFinalOnce,
+        setFinalMvpChouaibOnce,
+        applyPostFinalAwardDecisionsOnce,
+      } = await import('./lib/tournamentService');
       ensureRunnerUpPlayoff();
       recordGrandFinalOnce();
       setFinalMvpChouaibOnce();
+      applyPostFinalAwardDecisionsOnce();
     } catch (err) {
       console.error('[knockout] startup check failed:', err);
     }

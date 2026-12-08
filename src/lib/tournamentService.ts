@@ -259,7 +259,17 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
     best_gk: { title: 'Best Goalkeeper', subtitle: 'Golden Glove Award' },
     most_clean_sheets: { title: 'Most Clean Sheets', subtitle: 'Defensive Wall of the Tournament' },
     most_mvps: { title: 'Most Man of the Match Awards', subtitle: 'Tournament Kingpin Award' },
+    most_ga: { title: 'Most Goal Contributions', subtitle: 'Most Goals + Assists (G/A)' },
   };
+
+  // Goals + assists ranking (same order as the G+A page).
+  const topContributions = playersWithStats
+    .map((p) => ({ player: p, goals: p.goals || 0, assists: p.assists || 0, total: (p.goals || 0) + (p.assists || 0) }))
+    .filter((r) => r.total > 0)
+    .sort(
+      (a, b) =>
+        b.total - a.total || b.goals - a.goals || (b.player.mvps || 0) - (a.player.mvps || 0) || a.player.name.localeCompare(b.player.name)
+    );
 
   const awardKeys: AwardKey[] = [
     'pot',
@@ -269,6 +279,7 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
     'best_gk',
     'most_clean_sheets',
     'most_mvps',
+    'most_ga',
   ];
 
   const awardItems: AwardItem[] = [];
@@ -314,6 +325,19 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
       }
       if (!dataJson) {
         dataJson = suggestTeamOfTournament(playersWithStats, '1-2-1');
+      } else {
+        // A saved selection keeps its players; their numbers always come from the live stats.
+        for (const slot of [...(dataJson.starters || []), ...(dataJson.substitutes || [])]) {
+          const p = playersWithStats.find((x) => x.id === slot.player_id);
+          if (!p) continue;
+          slot.player_name = p.name;
+          slot.player_team_id = p.team_id;
+          slot.player_team_name = p.team_name || slot.player_team_name;
+          slot.goals = p.goals || 0;
+          slot.assists = p.assists || 0;
+          slot.mvps = p.mvps || 0;
+          slot.points = p.overall_points || 0;
+        }
       }
     } else if (key === 'golden_boot') {
       candidates = topScorers;
@@ -342,6 +366,12 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
     } else if (key === 'most_mvps') {
       candidates = topMVPs;
       topCandidate = topMVPs.length > 0 ? topMVPs[0].player : null;
+      winner = selectionMode === 'manual' && manualWinnerId
+        ? playersWithStats.find((p) => p.id === manualWinnerId) || null
+        : topCandidate;
+    } else if (key === 'most_ga') {
+      candidates = topContributions;
+      topCandidate = topContributions.length > 0 ? topContributions[0].player : null;
       winner = selectionMode === 'manual' && manualWinnerId
         ? playersWithStats.find((p) => p.id === manualWinnerId) || null
         : topCandidate;
@@ -403,6 +433,13 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
           color: 'purple',
           icon: 'Star',
         });
+      } else if (key === 'most_ga' && !winner.nicknames.some((n) => n.title.includes('MOST G/A'))) {
+        winner.nicknames.unshift({
+          title: '🔥 MOST G/A',
+          subtitle: `Most Goal Contributions (${(winner.goals || 0) + (winner.assists || 0)} G/A)`,
+          color: 'amber',
+          icon: 'Flame',
+        });
       }
     }
 
@@ -457,6 +494,7 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
   const bgkItem = getAwardItem('best_gk');
   const mcsItem = getAwardItem('most_clean_sheets');
   const mmvpItem = getAwardItem('most_mvps');
+  const mgaItem = getAwardItem('most_ga');
 
   // Once the Best Goalkeeper award is revealed, its winner heads the goalkeeper table
   // (the statistics themselves are unchanged). Before the reveal the order gives nothing away.
@@ -508,6 +546,9 @@ export function getFullTournamentData(options?: { isAdmin?: boolean }): Tourname
 
     most_mvps_revealed: mmvpItem.is_revealed,
     most_mvps_winner: mmvpItem.winner,
+
+    most_ga_revealed: mgaItem.is_revealed,
+    most_ga_winner: mgaItem.winner,
 
     weights: customWeights,
     min_appearances: minAppearances,
@@ -1287,6 +1328,77 @@ export function setFinalMvpChouaibOnce() {
     logActivity('UPDATE_MATCH_RESULT', 'Grand Final Man of the Match set to Reffas Chouaib', 'system');
   } catch (err) {
     console.error('[final] could not set the Man of the Match:', err);
+  }
+}
+
+/**
+ * Organiser decisions after the final:
+ * - new award "Most Goal Contributions" (G/A) for Bouguedah Amine, revealed;
+ * - Team of the Tournament: Oussama Meraihai takes MAHDI DAHMANI's place (team stays hidden).
+ * Each runs once (marker in the settings).
+ */
+export function applyPostFinalAwardDecisionsOnce() {
+  const isDone = (m: string) => Boolean(db.prepare('SELECT 1 FROM tournament_settings WHERE key = ?').get(m));
+  const markDone = (m: string) =>
+    db.prepare('INSERT OR REPLACE INTO tournament_settings (key, value) VALUES (?, ?)').run(m, 'done');
+  const playerId = (name: string) =>
+    (db.prepare('SELECT id FROM players WHERE name = ?').get(name) as { id: number } | undefined)?.id;
+
+  const GA = 'datafix_award_most_ga_bouguedah_v1';
+  try {
+    if (!isDone(GA)) {
+      const bouguedah = playerId('Bouguedah Amine');
+      if (bouguedah) {
+        db.prepare(
+          `INSERT OR IGNORE INTO tournament_awards (award_key, title, subtitle) VALUES ('most_ga', 'Most Goal Contributions', 'Most Goals + Assists (G/A)')`
+        ).run();
+        db.prepare(
+          `UPDATE tournament_awards SET selection_mode = 'manual', winner_player_id = ?, is_revealed = 1,
+             revealed_at = COALESCE(revealed_at, ?), updated_at = CURRENT_TIMESTAMP
+           WHERE award_key = 'most_ga'`
+        ).run(bouguedah, new Date().toISOString());
+        markDone(GA);
+        logActivity('UPDATE_AWARDS', 'Most Goal Contributions (G/A) awarded to Bouguedah Amine and revealed', 'system');
+      }
+    }
+  } catch (err) {
+    console.error('[awards] could not set the G/A award:', err);
+  }
+
+  const TOTT = 'datafix_tott_oussama_for_mahdi_v1';
+  try {
+    if (!isDone(TOTT)) {
+      const mahdi = playerId('MAHDI DAHMANI');
+      const oussama = playerId('Oussama Meraihai');
+      if (mahdi && oussama) {
+        const data = getFullTournamentData({ isAdmin: true });
+        const team = data.awards?.tott_data;
+        const slots = team ? [...(team.starters || []), ...(team.substitutes || [])] : [];
+        const mahdiSlot = slots.find((s) => s.player_id === mahdi);
+        const p = data.players.find((x) => x.id === oussama);
+        if (team && mahdiSlot && p && !slots.some((s) => s.player_id === oussama)) {
+          Object.assign(mahdiSlot, {
+            player_id: p.id,
+            player_name: p.name,
+            player_team_id: p.team_id,
+            player_team_name: p.team_name || 'OSPF',
+            goals: p.goals || 0,
+            assists: p.assists || 0,
+            mvps: p.mvps || 0,
+            points: p.overall_points || 0,
+          });
+          db.prepare(
+            `UPDATE tournament_awards SET data_json = ?, selection_mode = 'manual', updated_at = CURRENT_TIMESTAMP WHERE award_key = 'tott'`
+          ).run(JSON.stringify(team));
+          logActivity('UPDATE_AWARDS', 'Team of the Tournament: Oussama Meraihai replaces MAHDI DAHMANI', 'system');
+        } else {
+          console.warn('[awards] Team of the Tournament: MAHDI DAHMANI not in the team or Oussama already in it; unchanged');
+        }
+        markDone(TOTT);
+      }
+    }
+  } catch (err) {
+    console.error('[awards] could not update the Team of the Tournament:', err);
   }
 }
 

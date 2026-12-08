@@ -519,7 +519,7 @@ export default function AdminAwardsPage() {
               <h2 className="text-base font-bold text-white flex items-center space-x-2">
                 <span>Centralized Ceremony Dashboard</span>
                 <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                  {awardsList.filter((a) => a.is_revealed).length} of 7 Published
+                  {awardsList.filter((a) => a.is_revealed).length} of {awardsList.length} Published
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
@@ -621,6 +621,8 @@ export default function AdminAwardsPage() {
                               {award.award_key === 'best_gk' && `${award.winner.clean_sheets || 0} CS`}
                               {award.award_key === 'most_clean_sheets' && `${award.winner.clean_sheets || 0} CS`}
                               {award.award_key === 'most_mvps' && `${award.winner.mvps || 0} MVPs`}
+                              {award.award_key === 'most_ga' &&
+                                `${(award.winner.goals || 0) + (award.winner.assists || 0)} G/A`}
                               {award.award_key === 'pot' && `${award.winner.overall_points || 0} Pts`}
                             </span>
                           )}

@@ -249,7 +249,8 @@ export type AwardKey =
   | 'best_playmaker'
   | 'best_gk'
   | 'most_clean_sheets'
-  | 'most_mvps';
+  | 'most_mvps'
+  | 'most_ga';
 
 export type AwardStatus = 'not_started' | 'in_progress' | 'ready' | 'locked' | 'published';
 
@@ -296,6 +297,9 @@ export interface TournamentAwardsState {
 
   most_mvps_revealed: boolean;
   most_mvps_winner?: Player | null;
+
+  most_ga_revealed: boolean;
+  most_ga_winner?: Player | null;
 
   weights: Record<string, number>;
   min_appearances: number;

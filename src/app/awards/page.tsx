@@ -28,6 +28,7 @@ export default function AwardsPublicPage() {
   const bestGkRevealed = Boolean(awards?.best_gk_revealed);
   const mostCleanSheetsRevealed = Boolean(awards?.most_clean_sheets_revealed);
   const mostMvpsRevealed = Boolean(awards?.most_mvps_revealed);
+  const mostGaRevealed = Boolean(awards?.most_ga_revealed);
 
   const anyRevealed =
     potRevealed ||
@@ -36,7 +37,9 @@ export default function AwardsPublicPage() {
     bestPlaymakerRevealed ||
     bestGkRevealed ||
     mostCleanSheetsRevealed ||
-    mostMvpsRevealed;
+    mostMvpsRevealed ||
+    mostGaRevealed;
+  const someStillHidden = (awards?.awards_list || []).some((a) => !a.is_revealed);
 
   const potWinner = awards?.pot_winner;
   const tottData = awards?.tott_data;
@@ -45,6 +48,7 @@ export default function AwardsPublicPage() {
   const bestGkWinner = awards?.best_gk_winner;
   const mostCleanSheetsWinner = awards?.most_clean_sheets_winner;
   const mostMvpsWinner = awards?.most_mvps_winner;
+  const mostGaWinner = awards?.most_ga_winner;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-12">
@@ -452,6 +456,49 @@ export default function AwardsPublicPage() {
               </div>
             )}
 
+            {/* Most goal contributions (G/A) */}
+            {mostGaRevealed && mostGaWinner && (
+              <div className="glass-panel rounded-2xl p-6 border border-orange-500/40 bg-gradient-to-br from-orange-950/30 to-pitch-card space-y-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase text-orange-300 bg-orange-500/15 px-2.5 py-0.5 rounded-full border border-orange-500/30">
+                    🔥 Most G/A Award
+                  </span>
+                  <Flame className="w-5 h-5 text-orange-400" />
+                </div>
+                <div>
+                  <Link
+                    href={`/players/${mostGaWinner.id}`}
+                    className="text-xl font-black text-white hover:text-orange-300 transition truncate block"
+                    dir="auto"
+                  >
+                    {mostGaWinner.name}
+                  </Link>
+                  <span className="text-xs text-slate-400" dir="auto">{mostGaWinner.team_name}</span>
+                </div>
+                <div className="pt-3 border-t border-white/5 flex items-center justify-between font-mono">
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase block">Goals + Assists</span>
+                    <span className="text-2xl font-black text-orange-400">
+                      {(mostGaWinner.goals || 0) + (mostGaWinner.assists || 0)} 🔥
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-slate-500 uppercase block">Split</span>
+                    <span className="text-xs text-slate-300 font-bold">
+                      {mostGaWinner.goals || 0}G · {mostGaWinner.assists || 0}A
+                    </span>
+                  </div>
+                </div>
+                <Link
+                  href="/contributions"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-300 hover:text-orange-200"
+                >
+                  <span>Full G+A leaderboard</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+
             {/* 5. Most MVPs */}
             {mostMvpsRevealed && mostMvpsWinner && (
               <div className="glass-panel rounded-2xl p-6 border border-purple-500/40 bg-gradient-to-br from-purple-950/30 to-pitch-card space-y-4 shadow-xl">
@@ -484,6 +531,13 @@ export default function AwardsPublicPage() {
               </div>
             )}
           </div>
+
+          {someStillHidden && (
+            <div className="rounded-2xl border border-amber-500/20 bg-amber-950/10 p-4 text-center text-xs text-slate-300 flex items-center justify-center gap-2">
+              <Lock className="w-4 h-4 text-amber-400 flex-shrink-0" />
+              <span>More awards are on the way and will be revealed by the organisers.</span>
+            </div>
+          )}
         </div>
       )}
     </div>
