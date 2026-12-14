@@ -203,9 +203,39 @@ async function github(method: 'GET' | 'PUT', body?: unknown): Promise<Response> 
   });
 }
 
+/**
+ * Reads the snapshot without the token (works while the repository is public).
+ * Used when the token is refused, e.g. after it expired: the site must never fall
+ * back to the repository's old database while a good snapshot exists.
+ */
+async function downloadSnapshotPublic(): Promise<Snapshot | null> {
+  const { repo, branch, path, api } = config();
+  const res = await fetch(`${api}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: {
+      Accept: 'application/vnd.github.raw+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'tournament-backup',
+    },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub answered ${res.status} when reading the snapshot without the token`);
+  const parsed = JSON.parse(await res.text());
+  if (!isValidSnapshot(parsed)) throw new Error('stored snapshot is not valid; it was left untouched');
+  return parsed;
+}
+
 /** Returns the stored snapshot, or null when none has been saved yet. */
 async function downloadSnapshot(): Promise<{ snapshot: Snapshot | null; sha: string | null }> {
   const res = await github('GET');
+  if (res.status === 401 || res.status === 403) {
+    fail('the backup token was refused (expired or revoked?)', `GitHub answered ${res.status}`);
+    const snapshot = await downloadSnapshotPublic();
+    if (!snapshot) throw new Error('token refused and no public snapshot found');
+    log('loaded the snapshot without the token; saving needs a new GITHUB_BACKUP_TOKEN');
+    return { snapshot, sha: null };
+  }
   if (res.status === 404) return { snapshot: null, sha: null };
   if (!res.ok) throw new Error(`GitHub answered ${res.status} when reading the snapshot`);
 
@@ -346,6 +376,19 @@ export async function startPersistence(): Promise<void> {
     // Never start saving over a snapshot we could not read: that could replace
     // good data with the repository's older copy.
     fail('could not load the stored snapshot; backups stay paused until the next restart', err);
+    // Still show the real data if it can be read publicly (saving stays paused).
+    try {
+      const snapshot = await downloadSnapshotPublic();
+      const localMarker = getMeta('snapshot_saved_at');
+      if (snapshot && (!localMarker || snapshot.saved_at > localMarker)) {
+        applySnapshot(snapshot);
+        applyRosterCorrections();
+        state.restoredFrom = snapshot.saved_at;
+        log(`restored snapshot from ${snapshot.saved_at} without the token (backups paused)`);
+      }
+    } catch (publicErr) {
+      fail('public snapshot read also failed', publicErr);
+    }
     return;
   }
 
