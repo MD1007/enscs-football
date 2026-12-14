@@ -210,20 +210,37 @@ async function github(method: 'GET' | 'PUT', body?: unknown): Promise<Response> 
  */
 async function downloadSnapshotPublic(): Promise<Snapshot | null> {
   const { repo, branch, path, api } = config();
-  const res = await fetch(`${api}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
-    cache: 'no-store',
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    headers: {
-      Accept: 'application/vnd.github.raw+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'tournament-backup',
+  const sources = [
+    // The API (no cache, but limited to 60 calls an hour per address)...
+    {
+      url: `${api}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`,
+      headers: { Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' } as Record<string, string>,
     },
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`GitHub answered ${res.status} when reading the snapshot without the token`);
-  const parsed = JSON.parse(await res.text());
-  if (!isValidSnapshot(parsed)) throw new Error('stored snapshot is not valid; it was left untouched');
-  return parsed;
+    // ...then the raw file host (no such limit).
+    ...(api === 'https://api.github.com'
+      ? [{ url: `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${path}`, headers: {} as Record<string, string> }]
+      : []),
+  ];
+  let lastError = 'no source';
+  for (const src of sources) {
+    try {
+      const res = await fetch(src.url, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        headers: { ...src.headers, 'User-Agent': 'tournament-backup' },
+      });
+      if (!res.ok) {
+        lastError = `${new URL(src.url).host} answered ${res.status}`;
+        continue;
+      }
+      const parsed = JSON.parse(await res.text());
+      if (isValidSnapshot(parsed)) return parsed;
+      lastError = `${new URL(src.url).host}: snapshot not valid`;
+    } catch (err) {
+      lastError = `${new URL(src.url).host}: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  throw new Error(`could not read the snapshot without the token (${lastError})`);
 }
 
 /** Returns the stored snapshot, or null when none has been saved yet. */
@@ -232,7 +249,6 @@ async function downloadSnapshot(): Promise<{ snapshot: Snapshot | null; sha: str
   if (res.status === 401 || res.status === 403) {
     fail('the backup token was refused (expired or revoked?)', `GitHub answered ${res.status}`);
     const snapshot = await downloadSnapshotPublic();
-    if (!snapshot) throw new Error('token refused and no public snapshot found');
     log('loaded the snapshot without the token; saving needs a new GITHUB_BACKUP_TOKEN');
     return { snapshot, sha: null };
   }
